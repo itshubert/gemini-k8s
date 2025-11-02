@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: geminiinventory
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: geminiinventory
+  template:
+    metadata:
+      labels:
+        app: geminiinventory
+    spec:
+      hostAliases:
+      - ip: "192.168.65.254"  # Your LocalStack gateway IP
+        hostnames:
+        - "sqs.us-east-1.localhost.localstack.cloud"
+        - "localstack.internal"
+        - "sqs.us-east-1.localstack.cloud"
+        - "s3.us-east-1.localstack.cloud"
+      containers:
+        - name: geminiinventory
+          image: itshubert/geminiinventory:latest
+          securityContext:
+            runAsUser: 0
+          env:
+            - name: ConnectionStrings__GeminiinventoryDbContext
+              valueFrom:
+                secretKeyRef:
+                  name: gemini-secrets
+                  key: GeminiInventoryDb
+            - name: AWS__UseLocalStack
+              value: "true"
+            - name: AWS__LocalStack__ServiceUrl
+              value: "http://localstack.internal:4566"
+            - name: QueueSettings__OrderSubmitted
+              value: "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/order-submitted-inventory.fifo"
+          ports:
+            - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: geminiinventory-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: geminiinventory
+  ports:
+    - protocol: TCP
+      port: 4006
+      targetPort: 8080

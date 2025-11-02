@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: geminicustomer-config
+data:
+  DB_HOST: "host.minikube.internal"
+  DB_PORT: "5432"
+  DB_NAME: "geminicustomer"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: geminicustomer-secret
+type: Opaque
+data:
+  # Values are base64 encoded
+  DB_USERNAME: cG9zdGdyZXM=  # 'postgres' in base64
+  DB_PASSWORD: QmxhY2tib3g1NyE=  # 'Blackbox57!' in base64
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: geminicustomer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: geminicustomer
+  template:
+    metadata:
+      labels:
+        app: geminicustomer
+    spec:
+      containers:
+        - name: geminicustomer
+          image: itshubert/geminicustomer:latest
+          env:
+            - name: ConnectionStrings__GeminiCustomerDbContext
+              value: "Host=$(DB_HOST);Port=$(DB_PORT);Database=$(DB_NAME);Username=$(DB_USERNAME);Password=$(DB_PASSWORD)"
+          envFrom:
+            - configMapRef:
+                name: geminicustomer-config
+            - secretRef:
+                name: geminicustomer-secret
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: geminicustomer-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: geminicustomer
+  ports:
+    - protocol: TCP
+      port: 4004
+      targetPort: 80

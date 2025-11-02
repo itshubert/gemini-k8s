@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: geminiorder
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: geminiorder
+  template:
+    metadata:
+      labels:
+        app: geminiorder
+    spec:
+      hostAliases:
+      - ip: "192.168.65.254"  # Your LocalStack gateway IP
+        hostnames:
+        - "sqs.us-east-1.localhost.localstack.cloud"
+        - "localstack.internal"
+        - "sqs.us-east-1.localstack.cloud"
+        - "s3.us-east-1.localstack.cloud"
+      containers:
+        - name: geminiorder
+          image: itshubert/geminiorder:latest
+          securityContext:
+            runAsUser: 0
+          env:
+            - name: ConnectionStrings__GeminiOrdersDbContext
+              valueFrom:
+                secretKeyRef:
+                  name: gemini-secrets
+                  key: GeminiOrderDb
+            - name: AWS__UseLocalStack
+              value: "true"
+            - name: AWS__LocalStack__ServiceUrl
+              value: "http://localstack.internal:4566"
+            - name: QueueSettings__InventoryReserved
+              value: "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/inventory-reserved-order.fifo"
+            - name: QueueSettings__OrderStockFailed
+              value: "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/order-stock-failed-order.fifo"
+            - name: QueueSettings__OrderInProgress
+              value: "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/fulfillment-orderinprogress-order.fifo"
+            - name: QueueSettings__OrderReadyForShipment
+              value: "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/fulfillment-orderreadyforshipment-order.fifo"
+            - name: QueueSettings__OrderShipped
+              value: "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/fulfillment-ordershipped-order.fifo"
+            - name: QueueSettings__OrderDelivered
+              value: "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/carrier-orderdelivered-order.fifo"
+            - name: Services__CustomerServiceBaseUrl
+              value: "http://geminicustomer-service:4004"
+            - name: Services__CatalogServiceBaseUrl
+              value: "http://geminicatalog-service:4000"
+          ports:
+            - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: geminiorder-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: geminiorder
+  ports:
+    - protocol: TCP
+      port: 4002
+      targetPort: 8080

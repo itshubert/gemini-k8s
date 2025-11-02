@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: geminicatalog
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: geminicatalog
+  template:
+    metadata:
+      labels:
+        app: geminicatalog
+    spec:
+      hostAliases:
+      - ip: "192.168.65.254"  # Your LocalStack gateway IP
+        hostnames:
+        - "sqs.us-east-1.localhost.localstack.cloud"
+        - "localstack.internal"
+        - "sqs.us-east-1.localstack.cloud"
+        - "s3.us-east-1.localstack.cloud"
+      containers:
+        - name: geminicatalog
+          image: itshubert/geminicatalog:latest
+          securityContext:
+            runAsUser: 0
+          env:
+            - name: ConnectionStrings__GeminiCatalogDbContext
+              valueFrom:
+                secretKeyRef:
+                  name: gemini-secrets
+                  key: GeminiCatalogDb
+            - name: AWS__LocalStack__ServiceUrl
+              value: "http://localstack.internal:4566"
+            - name: QueueSettings__OrderSubmitted
+              value: "http://sqs.us-east-1.localhost.localstack.cloud:4566/000000000000/order-submitted-inventory.fifo"
+            - name: Services__InventoryServiceBaseUrl
+              value: "http://geminiinventory-service:4006"
+          ports:
+            - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: geminicatalog-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: geminicatalog
+  ports:
+    - protocol: TCP
+      port: 4000
+      targetPort: 8080
